@@ -25,7 +25,7 @@ const SCOPE = 'XboxLive.signin offline_access';
  *   · 不需要任何注册
  *   · 设备码在 https://www.microsoft.com/link 输入
  *   · 拿到的 token 换 Xbox Live 时要用 t= 前缀（Azure v2 通道用 d=，这是唯一关键差异）
- * 授权页显示的是微软自家应用名，不是 SMUCL，属预期行为。
+ * 授权页显示的是微软自家应用名，不是 SMMCL，属预期行为。
  *
  * 如果用户自己在设置里填了 Azure 客户端 ID，则优先走 Azure 通道。
  */

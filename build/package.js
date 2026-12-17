@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 免安装版打包：node build/package.js
- * 直接把 Electron 运行时与 app 源码组装成 dist/SMUCL-win32-x64/SMUCL.exe，
+ * 直接把 Electron 运行时与 app 源码组装成 dist/SMMCL-win32-x64/SMMCL.exe，
  * 不依赖 electron-builder（无需从 GitHub 拉取 NSIS / 7z 等工具）。
  */
 const fs = require('fs');
@@ -10,11 +10,12 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const DIST_ROOT = path.join(ROOT, 'dist');
-const OUT = path.join(DIST_ROOT, 'SMUCL-win32-x64');
+const OUT = path.join(DIST_ROOT, 'SMMCL-win32-x64');
 const ELECTRON_DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
 
 const APP_FILES = ['package.json', 'main.js', 'preload.js', 'README.md', 'core', 'renderer', 'assets'];
 const APP_MODULES = ['adm-zip'];
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 // 手写递归：fs.cpSync 在本机 Electron 运行时上会静默崩溃（updater.js 里也踩过，
 // 那边同样改成手写递归），rmSync 递归删大量文件又会触发沙箱的批量删除保护，
@@ -115,7 +116,7 @@ function main() {
 
   // 重命名可执行文件
   const exeSrc = path.join(OUT, 'electron.exe');
-  const exeDst = path.join(OUT, 'SMUCL.exe');
+  const exeDst = path.join(OUT, 'SMMCL.exe');
   if (fs.existsSync(exeSrc)) fs.renameSync(exeSrc, exeDst);
 
   // 写入图标与版本信息
@@ -125,13 +126,13 @@ function main() {
       execFileSync(rcedit, [
         exeDst,
         '--set-icon', path.join(ROOT, 'assets', 'icon.ico'),
-        '--set-file-version', '1.0.0.0',
-        '--set-product-version', '1.0.0.0',
-        '--set-version-string', 'ProductName', 'SMUCL',
-        '--set-version-string', 'FileDescription', 'SMUCL 上海海事大学 Minecraft 启动器',
-        '--set-version-string', 'CompanyName', 'SMUCL',
+        '--set-file-version', PKG_VERSION,
+        '--set-product-version', PKG_VERSION,
+        '--set-version-string', 'ProductName', 'SMMCL',
+        '--set-version-string', 'FileDescription', 'SMMCL 上海海事大学 Minecraft 启动器',
+        '--set-version-string', 'CompanyName', 'SMMCL',
         '--set-version-string', 'LegalCopyright', 'Shanghai Maritime University',
-        '--set-version-string', 'OriginalFilename', 'SMUCL.exe',
+        '--set-version-string', 'OriginalFilename', 'SMMCL.exe',
       ]);
       console.log('已写入图标与版本信息');
     } else {

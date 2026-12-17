@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 打「免安装版」分享包：把 dist/SMUCL-win32-x64 压成带 deflate 的 zip。
+ * 打「免安装版」分享包：把 dist/SMMCL-win32-x64 压成带 deflate 的 zip。
  *
  * 为什么不直接用桌面上的文件夹：
  *   桌面那个目录里混着 源码/node_modules（384 MB，用户完全用不到），
@@ -21,7 +21,7 @@ const zlib = require('zlib');
 const { crc32 } = require('../core/zipper');
 
 const ROOT = path.resolve(__dirname, '..');
-const SRC = path.join(ROOT, 'dist', 'SMUCL-win32-x64');
+const SRC = path.join(ROOT, 'dist', 'SMMCL-win32-x64');
 const KEEP_LOCALES = new Set(['zh-CN.pak', 'zh-TW.pak', 'en-US.pak', 'en-GB.pak']);
 const SKIP_NAMES = new Set(['debug.log', '.DS_Store', 'Thumbs.db']);
 
@@ -136,7 +136,7 @@ class DeflateZip {
 
 async function main() {
   const ver = process.argv[2] || require('../package.json').version;
-  const out = path.join(ROOT, 'dist', `SMUCL-${ver}-portable.zip`);
+  const out = path.join(ROOT, 'dist', `SMMCL-${ver}-portable.zip`);
   if (!fs.existsSync(SRC)) throw new Error(`找不到构建产物：${SRC}`);
 
   const files = collect(SRC, '', []);

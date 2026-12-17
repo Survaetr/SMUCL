@@ -165,9 +165,7 @@ function renderWallpaper() {
   }
   const hint = $('#wpFileHint');
   if (hint) {
-    hint.textContent = has
-      ? '图片已复制到启动器目录，删原文件不影响显示；再选新图会替换旧图。'
-      : '支持 PNG / JPG / WebP 等常见格式，单张不超过 32 MB；图片会复制到启动器目录，删原文件不影响。';
+    hint.textContent = has ? '已复制到启动器目录' : 'PNG / JPG / WebP，≤ 32 MB';
   }
 
   const ctrls = $('#wpControls');
@@ -605,48 +603,166 @@ function showChangelog(version) {
 /* ---------------------------------------------------------------- 视图 */
 let currentView = 'home';
 let viewSeq = 0;
+let lastViewBeforeSettings = 'home';
 
-/* 退场 120ms → 入场 200ms + 子块分级升起。
-   旧视图只是淡出、仍在文档流里，新视图此时还是 display:none，
-   两者不会叠在一起，所以不需要做绝对定位。 */
-function switchView(name) {
-  const token = ++viewSeq;
+const NAV_ORDER = ['home', 'versions', 'download', 'content', 'promo'];
+const ENTER_MS = 300;
+const LEAVE_MS = 90;
+
+/* 退场 90ms 淡出 → 入场 300ms 单段位移，方向跟随导航顺序。
+   旧版对每个子块做 nth-child 错峰，返回列表页时整页都在抖，所以改成整页一层过渡。 */
+function switchView(name, opts = {}) {
+  const next = $(`#view-${name}`);
+  if (!next) return;
+  if (name === currentView && !opts.force) return;
+  const prevName = currentView;
+  if (name === 'settings' && prevName !== 'settings') lastViewBeforeSettings = prevName;
   currentView = name;
+
+  const token = ++viewSeq;
   $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
 
-  const next = $(`#view-${name}`);
   const prev = $$('.view').find((v) => v.classList.contains('active') && v !== next);
+  const from = NAV_ORDER.indexOf(prevName);
+  const to = NAV_ORDER.indexOf(name);
+  const dir = to === -1 || from === -1 ? 1 : to >= from ? 1 : -1;
+  const vt = dir > 0 ? '18px' : '-18px';
 
-  const enter = () => {
+  const run = () => {
     if (token !== viewSeq) return;
     $$('.view').forEach((v) => {
-      if (v !== next) v.classList.remove('active', 'leaving');
+      if (v !== next) v.classList.remove('active', 'leaving', 'enter');
     });
     next.classList.remove('leaving');
-    next.classList.add('active');
-    $('.content').scrollTop = 0;
-    if (name === 'content') {
-      // 资源页现在同时承载模组 / 光影 / 材质包 / 整合包，以及详情页
-      applyContentPanels();
-      if (S.contentKind === 'modpack') {
-        if (!S.packHits.length) renderPackResults();
-      } else {
-        renderContentFilters();
-        if (!S.contentHits.length) renderContentResults();
-      }
-    }
-    if (name === 'versions') {
-      showVersionList();
-      refreshSizes();
-    }
+    next.style.setProperty('--vt', name === 'home' ? '0px' : vt);
+    void next.offsetWidth; // 强制重排，连续切换时动画才会重新开始
+    next.classList.add('active', 'enter');
+    const scroller = $('.content');
+    if (scroller) scroller.scrollTop = 0;
+    prepareView(name);
+    setTimeout(() => {
+      if (token === viewSeq) next.classList.remove('enter');
+    }, ENTER_MS + 40);
   };
 
   if (prev) {
+    prev.classList.remove('enter');
+    prev.style.setProperty('--vt', vt);
+    void prev.offsetWidth;
     prev.classList.add('leaving');
-    setTimeout(enter, 110);
+    setTimeout(run, LEAVE_MS);
   } else {
-    enter();
+    run();
   }
+}
+
+/* 切到某个视图时才做的数据/列表刷新，从动画里剥离出来 */
+function prepareView(name) {
+  if (name === 'content') {
+    // 资源页同时承载模组 / 光影 / 材质包 / 整合包，以及详情页
+    applyContentPanels();
+    if (S.contentKind === 'modpack') {
+      if (!S.packHits.length) renderPackResults();
+    } else {
+      renderContentFilters();
+      if (!S.contentHits.length) renderContentResults();
+    }
+  }
+  if (name === 'versions') {
+    showVersionList();
+    refreshSizes();
+  }
+  if (name === 'settings') renderSettings();
+}
+
+/* ---------------------------------------------------------------- 布局：侧边栏 / 顶部标签 / 折叠 */
+function applyLayout() {
+  const s = S.settings || {};
+  const layout = s.layout === 'top' ? 'top' : 'side';
+  const collapsed = layout === 'side' && Boolean(s.sidebarCollapsed);
+  const root = document.documentElement;
+  root.dataset.layout = layout;
+  root.dataset.side = collapsed ? 'collapsed' : 'open';
+  const topNav = $('#topNav');
+  if (topNav) topNav.hidden = layout !== 'top';
+  const corner = $('#btnCornerSettings');
+  if (corner) corner.hidden = layout !== 'top';
+  const chip = $('#layoutChip');
+  if (chip) chip.textContent = layout === 'top' ? '顶部标签' : collapsed ? '侧边栏 · 已折叠' : '侧边栏';
+  const sw = $('#sideCollapsedSwitch');
+  if (sw) {
+    sw.checked = collapsed;
+    sw.disabled = layout === 'top';
+  }
+  const colBtn = $('#btnSideCollapse');
+  if (colBtn) colBtn.title = collapsed ? '展开侧边栏' : '折叠侧边栏';
+  $$('#layoutSwitch .seg').forEach((b) => b.classList.toggle('active', b.dataset.layout === layout));
+}
+
+async function saveSettings(patch) {
+  const r = await api.save(patch);
+  if (r && r.ok) S.settings = r.data;
+  return r;
+}
+
+async function setLayout(layout) {
+  const next = layout === 'top' ? 'top' : 'side';
+  if ((S.settings.layout || 'side') === next) return;
+  S.settings.layout = next;
+  applyLayout();
+  await saveSettings({ layout: next });
+  toast(next === 'top' ? '已切换为顶部标签布局' : '已切换为左侧边栏布局', 'ok');
+}
+
+async function toggleSidebarCollapsed() {
+  if ((S.settings.layout || 'side') === 'top') {
+    toast('当前是顶部标签布局，切回侧边栏后才能折叠', 'info');
+    return;
+  }
+  const next = !S.settings.sidebarCollapsed;
+  S.settings.sidebarCollapsed = next;
+  applyLayout();
+  await saveSettings({ sidebarCollapsed: next });
+}
+
+/* ---------------------------------------------------------------- 设置页（左下角入口） */
+function openSettings(pane) {
+  if (pane) setSettingsPane(pane);
+  switchView('settings');
+}
+
+function setSettingsPane(pane) {
+  const name = $(`.set-pane[data-pane="${pane}"]`) ? pane : 'account';
+  $$('.set-tab').forEach((b) => b.classList.toggle('active', b.dataset.set === name));
+  $$('.set-pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
+  const scroller = $('.content');
+  if (scroller && currentView === 'settings') scroller.scrollTop = 0;
+}
+
+/* ---------------------------------------------------------------- 海事复现 */
+const PROMO_QQ = '2722819718';
+
+function showPromoPoster() {
+  openModal({
+    title: '海事复现 · 招募海报',
+    sub: '上海海事大学临港校区 1:1 重建计划',
+    html: '<div class="modal-poster"><img src="../assets/promo/poster.png" alt="海事复现招募海报" /></div>',
+    buttons: [{ text: '关闭', primary: true }],
+  });
+}
+
+function showPromoQr() {
+  openModal({
+    title: '入群二维码',
+    sub: '第一批建设者群',
+    html: `<div class="modal-poster-qr"><img src="../assets/promo/qr.png" alt="入群二维码" /><p>群主 QQ：${PROMO_QQ}<br />备注「学院 / 班级 / 姓名 / 学号」</p></div>`,
+    buttons: [{ text: '复制群主 QQ', primary: true, onClick: () => copyQQ() }, { text: '关闭' }],
+  });
+}
+
+async function copyQQ() {
+  const ok = await copyText(PROMO_QQ);
+  toast(ok ? `已复制群主 QQ：${PROMO_QQ}` : `群主 QQ：${PROMO_QQ}`, ok ? 'ok' : 'info');
 }
 
 /* ---------------------------------------------------------------- 渲染 */
@@ -657,8 +773,10 @@ function renderAll() {
   renderJavaSummary();
   renderDirs();
   updateUpdateBar();
-  $('#navVersionCount').textContent = String(S.installed.length);
+  $$('.nav-count').forEach((el) => (el.textContent = String(S.installed.length)));
   $('#sidePlayer').textContent = S.settings.playerName || 'Steve';
+  const topUser = $('#topNavUser');
+  if (topUser) topUser.textContent = S.settings.playerName || 'Steve';
   setAvatarLetter($('#avatar'), (S.settings.playerName || 'S').slice(0, 1).toUpperCase());
 }
 
@@ -688,11 +806,9 @@ function renderPlaySelect() {
   const cur = currentVersion();
   const chip = $('#playTypeChip');
   if (cur) {
-    const bits = [TYPE_LABEL[cur.type] || cur.type, cur.loader];
-    if (cur.mods) bits.push(`${cur.mods} 模组`);
-    chip.textContent = bits.join(' · ');
+    chip.textContent = `${cur.loader || '原版'}${cur.mods ? ` · ${cur.mods} 模组` : ''}`;
     chip.className = 'chip chip-blue';
-    $('#playMeta').textContent = `Java ${cur.javaMajor}+ · ${cur.dirName} · 最近使用 ${fmtRelative(cur.updatedAt)}`;
+    $('#playMeta').textContent = `Java ${cur.javaMajor}+ · ${fmtRelative(cur.updatedAt)}`;
   } else {
     chip.textContent = '未选择';
     chip.className = 'chip';
@@ -1010,8 +1126,6 @@ function renderJavaSummary() {
   $('#kvDir').textContent = dir;
   $('#kvDir').title = dir;
 
-  const mods = S.installed.reduce((n, v) => n + (v.mods || 0), 0);
-  $('#kvSaves').textContent = `${S.saves ? S.saves.length : '—'} / ${mods}`;
 }
 
 function renderDirs() {
@@ -1346,8 +1460,8 @@ async function renderSkinCard() {
     }
     if (btnImport) btnImport.disabled = true;
     if (btnClear) btnClear.disabled = true;
-    if (hint) hint.textContent = '正版账户的皮肤由 Mojang 自动同步，改皮肤请到 minecraft.net 的个人资料页。';
-    if (note) note.textContent = '这里只展示头像，正版皮肤会跟随账号自动更新，不需要手动导入。';
+    if (hint) hint.textContent = '正版皮肤由 Mojang 自动同步，改皮肤请到 minecraft.net。';
+    if (note) note.textContent = '';
     // 官方皮肤只有脸的两块，没有纸娃娃切片，就直接放大头像
     const face = a.uuid ? faceCache.get(a.uuid) : null;
     if (face && face.base) {
@@ -1383,11 +1497,8 @@ async function renderSkinCard() {
   }
   if (btnImport) btnImport.disabled = false;
   if (btnClear) btnClear.disabled = false;
-  if (hint) hint.textContent = '离线账户默认显示史蒂夫。导入一张皮肤 PNG 后，侧栏与账号头像都会换成你的皮肤。';
-  if (note) {
-    note.textContent =
-      '支持 64×64（新版，含左右手脚）与 64×32（旧版）贴图，1 MB 以内。皮肤按玩家名保存，改名后需要重新导入；只影响启动器界面，游戏内仍是默认皮肤。';
-  }
+  if (hint) hint.textContent = '导入皮肤 PNG（64×64 / 64×32，≤ 1 MB），只影响启动器显示。';
+  if (note) note.textContent = '';
 
   if (!name) {
     setDoll(null, '先设置玩家名');
@@ -1452,10 +1563,11 @@ function renderAccount() {
     $('#accountUuid').textContent = a.uuid;
     setAvatarLetter($('#accountAvatar'), (a.name || 'S').slice(0, 1).toUpperCase());
     $('#accountNote').textContent = a.encrypted
-      ? '登录令牌已用系统凭据加密保存在本机；游戏启动时自动续期。'
-      : '注意：当前系统不支持加密存储，令牌以明文保存在本机配置目录。';
+      ? '登录令牌已用系统凭据加密保存。'
+      : '令牌以明文保存在本机配置目录。';
   } else {
-    $('#msClientIdInput').value = a.clientId || '';
+    const ci = $('#msClientIdInput');
+    if (ci) ci.value = a.clientId || '';
     $('#offlineNameLabel').textContent = (S.settings && S.settings.playerName) || 'Steve';
   }
 
@@ -1588,8 +1700,8 @@ function showPackNotice(mode) {
   if (mode === 'key') {
     el.hidden = false;
     el.innerHTML = `
-      <div><b>CurseForge 需要 API Key</b>　在 CurseForge 官网免费申请后填到这里，只在本地保存。</div>
-      <input class="input" id="cfKeyInput" placeholder="粘贴 CurseForge API Key" />
+      <div><b>CurseForge 内置 Key 不可用</b>　当前版本的 Key 未配置或已失效；可以临时填一条自己的 Key，只保存在本地。</div>
+      <input class="input" id="cfKeyInput" placeholder="可选：粘贴 CurseForge API Key" />
       <button class="btn-sm primary" id="btnSaveCfKey">保存</button>
       <button class="btn-sm" id="btnOpenCfKey">去申请</button>`;
     $('#btnOpenCfKey').onclick = () => api.openUrl('https://console.curseforge.com/?#/api-keys');
@@ -2390,7 +2502,7 @@ async function importPackFlow(presetFile) {
       </div>
       <div style="margin-top:12px">这类包只有模组清单，不含版本文件，需要在线安装 ${
         info.loader || '对应加载器'
-      } 才能启动。当前版本还没做加载器安装，建议先用 PCL 装一份，再导出整合包给 SMUCL 导入。</div>`,
+      } 才能启动。当前版本还没做加载器安装，建议先用 PCL 装一份，再导出整合包给 SMMCL 导入。</div>`,
       buttons: [{ text: '知道了', primary: true }],
     });
     return;
@@ -2561,9 +2673,7 @@ function renderSettings() {
   });
   $('#memLabel').textContent = memGB(memVal);
   $('#memLabel2').textContent = memGB(memVal);
-  $('#memHint').textContent =
-    `物理内存 ${(S.memoryTotal / 1024).toFixed(0)} GB，建议分配 4~8 GB，不超过一半；` +
-    `上限 ${memGB(maxMem)}（物理内存的 75%）。`;
+  $('#memHint').textContent = `物理内存 ${(S.memoryTotal / 1024).toFixed(0)} GB · 可分配上限 ${memGB(maxMem)}`;
 
   $('#jvmArgs').value = s.jvmArgs || '';
   $('#fullscreenSwitch').checked = Boolean(s.fullscreen);
@@ -2591,6 +2701,9 @@ function renderSettings() {
   // 玩家名与侧栏跟随「当前生效身份」：正版身份下显示账号名
   applyLoginModeUI();
 
+  // 布局（侧栏 / 顶部标签 / 折叠）控件状态同步
+  applyLayout();
+
   renderWallpaper();
 }
 
@@ -2603,8 +2716,7 @@ function updateUpdateBar() {
 
   $('#kvLatest').textContent = latest ? `${latest}` : '检查中…';
 
-  const dot = $('#navUpdateDot');
-  if (dot) dot.hidden = !newer;
+  $$('.nav-dot:not(.accent)').forEach((dot) => (dot.hidden = !newer));
 
   const bar = $('#updateBar');
   if (bar) {
@@ -2628,14 +2740,138 @@ function filteredVersions() {
   return list;
 }
 
+/* 大版本分组：26.4 / 26.4.1 / 26.4-rc-2 → 26.4；1.21.11 → 1.21；旧式周快照 25w46a → 25w */
+function versionMajor(id) {
+  const s = String(id || '');
+  let m = /^(\d+)\.(\d+)/.exec(s);
+  if (m) return `${m[1]}.${m[2]}`;
+  m = /^([ab]\d+\.\d+)/.exec(s);
+  if (m) return m[1];
+  m = /^(\d{2})w\d{2}/.exec(s);
+  if (m) return `${m[1]}w`;
+  return s;
+}
+
+function groupVersions(list) {
+  const map = new Map();
+  for (const v of list) {
+    const key = versionMajor(v.id);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(v);
+  }
+  return Array.from(map, ([key, items]) => ({ key, items }));
+}
+
+S.dlMajor = null; // 当前打开的大版本详情；null = 大版本列表
+S.dlFor = null; // 加载器卡片上次对准的大版本，避免每次重绘都重拉加载器版本
+
+function loaderCardToDock() {
+  const card = $('#loaderCard');
+  const dock = $('#loaderDock');
+  if (card && dock && card.parentElement !== dock) dock.appendChild(card);
+}
+
+function dlRowHtml(v, installedMap, latestId) {
+  const known = installedMap.get(v.id);
+  const inst = S.installing.get(v.id);
+  let action = '';
+  if (inst) {
+    action = `
+      <div class="dl-progress">
+        <div class="progress"><i style="width:${inst.percent || 0}%"></i></div>
+        <small>${esc(inst.message || '安装中…')}${inst.percent ? ` · ${inst.percent}%` : ''}</small>
+      </div>`;
+  } else if (known && known.hasJar) {
+    action = '<button class="btn-sm" disabled>已安装</button>';
+  } else if (known) {
+    action = `<button class="btn-sm btn-primary" data-install="${esc(v.id)}">修复</button>`;
+  } else {
+    action = `<button class="btn-sm btn-primary" data-install="${esc(v.id)}">安装</button>`;
+  }
+  const typeChip = v.type === 'release' ? 'chip-green' : v.type === 'snapshot' ? 'chip-gold' : 'chip';
+  return `
+    <div class="dl-row sub" data-row="${esc(v.id)}">
+      <div class="dl-id">
+        ${v.id === latestId ? '<span class="latest-dot"></span>' : ''}
+        <span>${esc(v.id)}</span>
+        <span class="chip ${typeChip}">${TYPE_LABEL[v.type] || v.type}</span>
+      </div>
+      <div class="dl-date">${fmtDate(v.releaseTime)}</div>
+      <div class="dl-action">${action}</div>
+    </div>`;
+}
+
+/* 列表 ↔ 详情：先 110ms 退场，再 260ms 定向入场，避免整页瞬间替换 */
+let dlAnimSeq = 0;
+const DL_OUT_MS = 110;
+
+function playDlIn(el, cls) {
+  if (!el) return;
+  el.classList.remove('dl-out-left', 'dl-out-right', 'dl-in-left', 'dl-in-right');
+  void el.offsetWidth;
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
+function openDlDetail(key) {
+  const list = $('#dlList');
+  if (!list || !key) return;
+  const token = ++dlAnimSeq;
+  list.classList.remove('dl-in-left', 'dl-in-right');
+  void list.offsetWidth;
+  list.classList.add('dl-out-left');
+  setTimeout(() => {
+    if (token !== dlAnimSeq) return;
+    list.classList.remove('dl-out-left');
+    S.dlMajor = key;
+    S.dlFor = null;
+    renderDownloadList();
+    playDlIn($('#dlDetail'), 'dl-in-right');
+    const sc = $('.content');
+    if (sc) sc.scrollTop = 0;
+  }, DL_OUT_MS);
+}
+
+function backToDlList() {
+  const detail = $('#dlDetail');
+  if (!detail) return;
+  const token = ++dlAnimSeq;
+  detail.classList.remove('dl-in-right');
+  void detail.offsetWidth;
+  detail.classList.add('dl-out-right');
+  setTimeout(() => {
+    if (token !== dlAnimSeq) return;
+    detail.classList.remove('dl-out-right');
+    S.dlMajor = null;
+    S.dlFor = null;
+    renderDownloadList();
+    playDlIn($('#dlList'), 'dl-in-left');
+    const sc = $('.content');
+    if (sc) sc.scrollTop = 0;
+  }, DL_OUT_MS);
+}
+
+function setDownloadPanels(detail) {
+  const list = $('#dlList');
+  const bar = $('#dlToolbar');
+  const panel = $('#dlDetail');
+  if (list) list.hidden = detail;
+  if (bar) bar.hidden = detail;
+  if (panel) panel.hidden = !detail;
+}
+
+/* 大版本列表：只显示 26.4 / 26.3 / 1.21 …，点开进详情 */
 function renderDownloadList() {
+  if (S.dlMajor) return renderDownloadDetail();
   const wrap = $('#dlList');
+  loaderCardToDock();
+  setDownloadPanels(false);
   if (S.manifestLoading) {
     wrap.innerHTML = '<div class="dl-loading"><span class="spinner"></span>正在获取版本列表…</div>';
     return;
   }
   if (!S.manifest) {
-    wrap.innerHTML = '<div class="dl-loading">版本列表尚未加载，点击右上角「刷新列表」重试。</div>';
+    wrap.innerHTML = '<div class="dl-loading">版本列表尚未加载。</div>';
     return;
   }
 
@@ -2645,42 +2881,92 @@ function renderDownloadList() {
     return;
   }
 
-  const installedMap = new Map(S.installed.map((v) => [v.id, v]));
   const latestRelease = S.manifest.latest?.release;
   const latestSnapshot = S.manifest.latest?.snapshot;
+  const latestId = latestRelease || latestSnapshot;
+  const groups = groupVersions(list);
+  S.dlGroups = groups;
 
-  wrap.innerHTML = list
-    .map((v) => {
-      const known = installedMap.get(v.id);
-      const inst = S.installing.get(v.id);
-      const isLatest = v.id === latestRelease || v.id === latestSnapshot;
-      let action = '';
-      if (inst) {
-        action = `
-          <div class="dl-progress">
-            <div class="progress"><i style="width:${inst.percent || 0}%"></i></div>
-            <small>${esc(inst.message || '安装中…')}${inst.percent ? ` · ${inst.percent}%` : ''}</small>
-          </div>`;
-      } else if (known && known.hasJar) {
-        action = '<button class="btn-sm" disabled>已安装</button>';
-      } else if (known) {
-        action = `<button class="btn-sm btn-primary" data-install="${esc(v.id)}">修复</button>`;
-      } else {
-        action = `<button class="btn-sm btn-primary" data-install="${esc(v.id)}">安装</button>`;
-      }
-      const typeChip = v.type === 'release' ? 'chip-green' : v.type === 'snapshot' ? 'chip-gold' : 'chip';
+  wrap.innerHTML = groups
+    .map((g) => {
+      const newest = g.items[0];
+      const hasRelease = g.items.some((v) => v.type === 'release');
+      const hasLatest = g.items.some((v) => v.id === latestId);
+      const typeChip = hasRelease ? 'chip-green' : newest.type === 'snapshot' ? 'chip-gold' : 'chip';
+      const typeLabel = hasRelease ? '正式版' : TYPE_LABEL[newest.type] || newest.type;
       return `
-        <div class="dl-row" data-row="${esc(v.id)}">
+        <button class="dl-row dl-major" data-major="${esc(g.key)}" title="查看 ${esc(g.key)} 的详细版本与模组加载器">
           <div class="dl-id">
-            ${isLatest ? '<span class="latest-dot"></span>' : ''}
-            <span>${esc(v.id)}</span>
-            <span class="chip ${typeChip}">${TYPE_LABEL[v.type] || v.type}</span>
+            <span class="dl-major-title">${esc(g.key)}</span>
+            <span class="chip ${typeChip}">${esc(typeLabel)}</span>
+            ${hasLatest ? '<span class="chip chip-blue">最新</span>' : ''}
           </div>
-          <div class="dl-date">${fmtDate(v.releaseTime)}</div>
-          <div class="dl-action">${action}</div>
-        </div>`;
+          <div class="dl-date">${fmtDate(newest.releaseTime)}</div>
+          <div class="dl-action">
+            <span class="dl-major-meta">${g.items.length} 个版本</span>
+            <svg class="dl-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+          </div>
+        </button>`;
     })
     .join('');
+}
+
+/* 大版本详情：模组加载器 + 该大版本下全部详细版本 */
+function renderDownloadDetail() {
+  const panel = $('#dlDetail');
+  if (!panel) return;
+  loaderCardToDock();
+  setDownloadPanels(true);
+
+  if (!S.manifest) {
+    S.dlMajor = null;
+    return renderDownloadList();
+  }
+  const all = groupVersions(S.manifest.versions);
+  const g = all.find((x) => x.key === S.dlMajor);
+  if (!g) {
+    S.dlMajor = null;
+    return renderDownloadList();
+  }
+
+  const installedMap = new Map(S.installed.map((v) => [v.id, v]));
+  const latestRelease = S.manifest.latest?.release;
+  const latestId = latestRelease || S.manifest.latest?.snapshot;
+  const newest = g.items[0];
+  const hasRelease = g.items.some((v) => v.type === 'release');
+  const typeChip = hasRelease ? 'chip-green' : newest.type === 'snapshot' ? 'chip-gold' : 'chip';
+  const typeLabel = hasRelease ? '正式版' : TYPE_LABEL[newest.type] || newest.type;
+
+  panel.innerHTML = `
+    <div class="dl-detail-head">
+      <button class="detail-back" data-dl-back>
+        <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" /></svg>
+        返回版本列表
+      </button>
+      <div class="dl-detail-title">
+        <h2>${esc(g.key)}</h2>
+        <span class="chip ${typeChip}">${esc(typeLabel)}</span>
+        <span class="dl-detail-meta">${g.items.length} 个版本 · 最新 ${esc(newest.id)}</span>
+      </div>
+    </div>
+    <div class="card dl-detail-card">
+      <div class="dl-detail-loader"></div>
+      <div class="dl-detail-rows">${g.items.map((v) => dlRowHtml(v, installedMap, latestId)).join('')}</div>
+    </div>`;
+
+  const slot = panel.querySelector('.dl-detail-loader');
+  const card = $('#loaderCard');
+  if (slot && card) slot.appendChild(card);
+
+  if (S.dlFor !== g.key) {
+    S.dlFor = g.key;
+    const target = g.items.find((v) => v.id === latestRelease) || g.items.find((v) => v.type === 'release');
+    const mcSel = $('#loaderMc');
+    if (target && mcSel && Array.from(mcSel.options).some((o) => o.value === target.id)) {
+      mcSel.value = target.id;
+      renderLoaderCard();
+    }
+  }
 }
 
 function updateInstallRow(p) {
@@ -2921,7 +3207,55 @@ async function startInstall(id) {
 
 /* ---------------------------------------------------------------- 事件 */
 function bindEvents() {
+  // 顶部标签导航：直接克隆侧栏的按钮，保证两边图标、计数、选中态完全一致
+  const sideNav = $('#mainNav');
+  const topTabs = $('#topNavTabs');
+  if (sideNav && topTabs && !topTabs.children.length) {
+    Array.from(sideNav.children).forEach((btn) => {
+      const c = btn.cloneNode(true);
+      c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      c.classList.remove('active');
+      topTabs.appendChild(c);
+    });
+  }
+
   $$('.nav-item').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+  // 布局：标题栏一键切换、侧栏折叠、底部设置入口
+  $('#btnLayout').onclick = () => setLayout((S.settings.layout || 'side') === 'top' ? 'side' : 'top');
+  $('#btnSideToggle').onclick = () => toggleSidebarCollapsed();
+  $('#btnSideCollapse').onclick = () => toggleSidebarCollapsed();
+  $('#btnOpenSettings').onclick = () => openSettings();
+  $('#btnTopSettings').onclick = () => openSettings();
+  $('#btnCornerSettings').onclick = () => openSettings();
+  $('#btnSetBack').onclick = () => switchView(lastViewBeforeSettings || 'home');
+  $$('.set-tab').forEach((b) => (b.onclick = () => setSettingsPane(b.dataset.set)));
+  $$('#layoutSwitch .seg').forEach((b) => (b.onclick = () => setLayout(b.dataset.layout)));
+  $('#sideCollapsedSwitch').onchange = async (e) => {
+    if ((S.settings.layout || 'side') === 'top') return;
+    S.settings.sidebarCollapsed = e.target.checked;
+    applyLayout();
+    await saveSettings({ sidebarCollapsed: S.settings.sidebarCollapsed });
+  };
+
+  // 海事复现企划页
+  const promoOpen = () => switchView('promo');
+  $('#btnHeroPromo').onclick = promoOpen;
+  $('#btnHomePromo').onclick = promoOpen;
+  $('#btnPromoPoster').onclick = showPromoPoster;
+  $('#btnPromoPoster2').onclick = showPromoPoster;
+  $('#btnPromoQr').onclick = showPromoQr;
+  $('#btnPromoJoin').onclick = () => copyQQ();
+
+  // 关于页：修复桌面快捷方式
+  const fixSc = $('#btnFixShortcut');
+  if (fixSc) {
+    fixSc.onclick = async () => {
+      const r = await api.fixShortcut();
+      if (r && r.ok) toast(r.repaired ? '桌面快捷方式已重新创建' : '桌面快捷方式正常', 'ok');
+      else toast('创建失败：' + ((r && r.error) || '未知原因'), 'err');
+    };
+  }
 
   $('#btnMin').onclick = () => api.win.minimize();
   $('#btnMax').onclick = () => api.win.maximize();
@@ -3149,7 +3483,8 @@ function bindEvents() {
   };
 
   $('#btnOpenGameDir').onclick = () => api.openPath('game');
-  $('#btnGoDownload').onclick = () => switchView('download');
+  const goDl = $('#btnGoDownload');
+  if (goDl) goDl.onclick = () => switchView('download');
   $('#btnEmptyGoDownload').onclick = () => switchView('download');
   $('#btnOpenVersionsDir').onclick = () => api.openPath(`${S.settings.mcDir}\\versions`);
   $('#btnUpdateNow').onclick = () => startInstall(S.latest.release);
@@ -3173,12 +3508,15 @@ function bindEvents() {
   $('#btnImportPack').onclick = () => importPackFlow();
 
   // 正版账号
-  $('#btnSaveMsClient').onclick = async () => {
-    const v = $('#msClientIdInput').value.trim();
-    await api.authSetClientId(v);
-    await loadAccount();
-    toast(v ? '已保存客户端 ID' : '已清空客户端 ID', 'ok');
-  };
+  const saveMsClient = $('#btnSaveMsClient');
+  if (saveMsClient) {
+    saveMsClient.onclick = async () => {
+      const v = ($('#msClientIdInput')?.value || '').trim();
+      await api.authSetClientId(v);
+      await loadAccount();
+      toast(v ? '已保存客户端 ID' : '已清空客户端 ID', 'ok');
+    };
+  }
   $('#btnMsLogin').onclick = startMsLogin;
   $('#btnMsRelogin').onclick = startMsLogin;
 
@@ -3348,9 +3686,23 @@ function bindEvents() {
   $('#btnRefreshManifest').onclick = () => loadManifest(true);
 
   $('#dlList').addEventListener('click', (e) => {
+    const major = e.target.closest('[data-major]');
+    if (major) {
+      // 加一个很短的防抖，避免连点两个大版本时两次退场叠在一起
+      if (!major.closest('#dlList').classList.contains('dl-out-left')) openDlDetail(major.dataset.major);
+      return;
+    }
     const btn = e.target.closest('button[data-install]');
     if (!btn) return;
     startInstall(btn.dataset.install);
+  });
+  $('#dlDetail').addEventListener('click', (e) => {
+    if (e.target.closest('[data-dl-back]')) {
+      if (!e.target.closest('#dlDetail').classList.contains('dl-out-right')) backToDlList();
+      return;
+    }
+    const btn = e.target.closest('button[data-install]');
+    if (btn) startInstall(btn.dataset.install);
   });
 
   // 下载源
@@ -3612,8 +3964,9 @@ async function boot() {
   S.latest = st.data.latest || null;
   S.memoryTotal = st.data.memoryTotal || 16384;
 
-  // 主题尽早应用，避免首帧闪一下
+  // 主题与布局尽早应用，避免首帧闪一下
   applyTheme(S.settings.theme || 'auto');
+  applyLayout();
   applyWallpaper(S.settings.wallpaper);
   loadAccount();
   renderLoaderCard();
@@ -3624,7 +3977,7 @@ async function boot() {
     $('#aboutVersion').textContent = `v${info.data.version}`;
     $('#aboutVersionText').textContent = info.data.version;
     const hint = $('.side-hint');
-    if (hint) hint.textContent = `SMUCL v${info.data.version} · Electron ${String(info.data.electron).split('.')[0]}`;
+    if (hint) hint.textContent = `SMMCL v${info.data.version} · Electron ${String(info.data.electron).split('.')[0]}`;
   }
 
   renderAll();

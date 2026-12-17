@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld('smucl', {
   openUrl: (url) => ipcRenderer.invoke('open:url', { url }),
 
   // 应用自身更新
+  fixShortcut: () => ipcRenderer.invoke('app:fixShortcut'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   checkUpdate: (opts) => ipcRenderer.invoke('update:check', opts || {}),
   installUpdate: (asset) => ipcRenderer.invoke('update:install', { asset }),

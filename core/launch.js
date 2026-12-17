@@ -267,7 +267,7 @@ function build(id, options = {}) {
     '${library_directory}': path.join(mcDir, 'libraries'),
     '${classpath_separator}': path.delimiter,
     '${classpath}': classpath,
-    '${launcher_name}': 'SMUCL',
+    '${launcher_name}': 'SMMCL',
     // 版本号从 package.json 读，省得每次发版都漏改这一处
     '${launcher_version}': require('../package.json').version,
     '${user_properties}': '{}',

@@ -237,7 +237,7 @@ async function exportInstance({ gameDir, id, outPath, include, onProgress } = {}
 
 function buildReadme(p) {
   const lines = [
-    `SMUCL 导出整合包`,
+    `SMMCL 导出整合包`,
     ``,
     `实例名   ${p.id}`,
     p.mc ? `游戏版本  ${p.mc}` : '',
@@ -247,7 +247,7 @@ function buildReadme(p) {
     `包含内容  ${p.items.filter((i) => i.enabled).map((i) => i.label).join('、') || '（仅版本定义）'}`,
     ``,
     `导入方式`,
-    `  · SMUCL：左侧「版本管理」→「导入整合包」→ 选择本压缩包`,
+    `  · SMMCL：左侧「版本管理」→「导入整合包」→ 选择本压缩包`,
     `  · PCL / HMCL：把压缩包拖进启动器，或解压后把 versions 里的文件夹放进 .minecraft/versions`,
     ``,
     `注意`,
@@ -255,7 +255,7 @@ function buildReadme(p) {
     `  · 若提示缺少依赖库，用 PCL 打开一次该实例即可自动下载`,
     `  · 需要联网，且本机已安装 Java ${p.java}`,
     ``,
-    `由 SMUCL 导出 · https://github.com/Survaetr/SMUCL`,
+    `由 SMMCL 导出 · https://github.com/Survaetr/SMUCL`,
   ];
   return lines.filter((l) => l).join('\r\n');
 }

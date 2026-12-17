@@ -1,10 +1,10 @@
 {
-  "name": "smucl",
-  "productName": "SMUCL",
-  "version": "2.5.0",
-  "description": "SMUCL — 上海海事大学 Minecraft 启动器",
+  "name": "smmcl",
+  "productName": "SMMCL",
+  "version": "3.0.0",
+  "description": "SMMCL — 上海海事大学 Minecraft 启动器（Shanghai Maritime Minecraft Launcher）",
   "main": "main.js",
-  "author": "SMUCL",
+  "author": "SMMCL",
   "license": "MIT",
   "scripts": {
     "start": "electron .",

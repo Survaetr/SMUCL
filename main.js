@@ -23,6 +23,7 @@ const loadersLib = require('./core/loaders');
 const repairLib = require('./core/repair');
 const modrinthLib = require('./core/modrinth');
 const curseforgeLib = require('./core/curseforge');
+const cfkeyLib = require('./core/cfkey');
 const safe = require('./core/safe');
 const authLib = require('./core/auth');
 const accountLib = require('./core/account');
@@ -150,6 +151,8 @@ const EDITABLE_SETTINGS = new Set([
   'cfApiKey',
   'msClientId',
   'loginMode',
+  'layout',
+  'sidebarCollapsed',
   'lastSeenVersion',
   'pendingUpdate',
   'gpuFallback',
@@ -291,6 +294,10 @@ function sanitizeSettingsPatch(patch) {
       case 'loginMode':
         out.loginMode = value === 'msa' ? 'msa' : 'offline';
         break;
+      case 'layout':
+        if (!['side', 'top'].includes(value)) throw new Error('导航布局无效');
+        out.layout = value;
+        break;
       case 'lastSeenVersion':
         out.lastSeenVersion = String(value || '').slice(0, 32);
         break;
@@ -308,6 +315,16 @@ function sanitizeSettingsPatch(patch) {
 // 这里做两级处理：崩溃后写入标记并带 --no-sandbox 重启；标记存在时开机即走兼容参数。
 const FALLBACK_ARG = '--smucl-gpu-fallback';
 const isFallbackLaunch = process.argv.includes(FALLBACK_ARG);
+
+// 改名 SMMCL 后 package 名与 productName 都变了；Electron 默认按产品名
+// 新建 userData 目录，会导致升级后设置、皮肤、已保存的账号全部丢失。
+// 这里固定回旧目录 smucl，配置文件名 smucl-config.json 也保持不变。
+try {
+  const udOverride = process.env.SMMCL_USERDATA || '';
+  app.setPath('userData', udOverride ? path.resolve(udOverride) : path.join(app.getPath('appData'), 'smucl'));
+} catch {
+  /* 取不到 appData 就沿用默认目录 */
+}
 
 settingsLib.init();
 const bootSettings = settingsLib.all();
@@ -332,6 +349,54 @@ app.on('child-process-gone', (_e, details) => {
   relaunchCompat();
 });
 
+// ------------------------------------------------------------------ 桌面快捷方式
+/**
+ * 桌面快捷方式自检与修复。
+ * 旧版本只在安装时写过一次，用户把文件夹挪走（或升级后 exe 换名）之后，
+ * .lnk 还指着老路径，Windows 就把它显示成空白图标 —— 看起来就是「图标消失了」。
+ * 所以每次启动（打包后）都核对一次：不存在就建，指向不对就原地覆盖。
+ */
+function shortcutInfo() {
+  const desktop = app.getPath('desktop');
+  const exe = process.execPath;
+  return {
+    desktop,
+    exe,
+    dir: path.dirname(exe),
+    lnk: path.join(desktop, 'SMMCL.lnk'),
+  };
+}
+
+function ensureDesktopShortcut(force = false) {
+  if (!app.isPackaged) return { ok: false, skipped: true, reason: '开发模式不写桌面快捷方式' };
+  const info = shortcutInfo();
+  try {
+    let cur = null;
+    if (fs.existsSync(info.lnk)) {
+      try {
+        cur = shell.readShortcutLink(info.lnk);
+      } catch {
+        cur = null;
+      }
+    }
+    const sameTarget = cur && cur.target && path.resolve(cur.target).toLowerCase() === path.resolve(info.exe).toLowerCase();
+    if (!force && sameTarget && cur.icon === info.exe) {
+      return { ok: true, repaired: false, lnk: info.lnk, exe: info.exe };
+    }
+    const ok = shell.writeShortcutLink(info.lnk, cur ? 'replace' : 'create', {
+      target: info.exe,
+      cwd: info.dir,
+      icon: info.exe,
+      iconIndex: 0,
+      description: 'SMMCL 上海海事大学 Minecraft 启动器',
+      appUserModelId: 'cn.edu.shmtu.smmcl',
+    });
+    return { ok, repaired: true, lnk: info.lnk, exe: info.exe, error: ok ? '' : '写入快捷方式失败' };
+  } catch (e) {
+    return { ok: false, repaired: false, error: e.message, lnk: info.lnk, exe: info.exe };
+  }
+}
+
 // ------------------------------------------------------------------ 窗口
 function createWindow() {
   win = new BrowserWindow({
@@ -342,7 +407,7 @@ function createWindow() {
     show: false,
     frame: false,
     backgroundColor: '#0e1118',
-    title: 'SMUCL',
+    title: 'SMMCL',
     icon: path.join(__dirname, 'assets', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -369,6 +434,9 @@ function createWindow() {
     win.show();
     if (isDev) win.webContents.openDevTools({ mode: 'detach' });
   });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[renderer-gone]', JSON.stringify(details));
+  });
   win.on('closed', () => {
     win = null;
   });
@@ -384,7 +452,7 @@ function createWindow() {
         try {
           // view=all：逐个页面截一张，用于宣传素材
           if (view === 'all') {
-            const views = ['home', 'versions', 'download', 'packs', 'content', 'saves', 'settings'];
+            const views = ['home', 'versions', 'download', 'content', 'promo', 'settings'];
             const outDir = path.join(__dirname, 'build', 'shots200');
             fs.mkdirSync(outDir, { recursive: true });
             if (process.env.SMUCL_SHOT_JS) {
@@ -393,7 +461,7 @@ function createWindow() {
             }
             for (const v of views) {
               await win.webContents.executeJavaScript(
-                `document.querySelector('[data-view="${v}"]')?.click(); true`
+                `if ('${v}' === 'settings') document.querySelector('#btnOpenSettings')?.click(); else document.querySelector('[data-view="${v}"]')?.click(); true`
               );
               await new Promise((r) => setTimeout(r, v === 'saves' ? 5200 : 2600));
               const shot = await win.webContents.capturePage();
@@ -405,7 +473,7 @@ function createWindow() {
           }
           if (view) {
             await win.webContents.executeJavaScript(
-              `document.querySelector('[data-view="${view}"]')?.click(); true`
+              `if ('${view}' === 'settings') document.querySelector('#btnOpenSettings')?.click(); else document.querySelector('[data-view="${view}"]')?.click(); true`
             );
             await new Promise((r) => setTimeout(r, 1600));
           }
@@ -597,7 +665,7 @@ async function checkLatest(notify = true) {
       if (!win.isFocused() && Notification.isSupported()) {
         try {
           const n = new Notification({
-            title: 'SMUCL · 发现新版本',
+            title: 'SMMCL · 发现新版本',
             body: `Minecraft ${next.release} 已发布，点击启动器即可安装`,
             silent: true,
           });
@@ -650,6 +718,8 @@ function adoptLauncherDirIfNeeded() {
 
 // ------------------------------------------------------------------ IPC
 function registerIpc() {
+  handle('app:fixShortcut', async () => ensureDesktopShortcut(true));
+
   handle('app:state', async () => {
     // 首屏不等 Java 扫描与体积统计
     return { ok: true, data: appState() };
@@ -1459,7 +1529,9 @@ function registerIpc() {
     return { path: picked ? picked.java || picked.path : '', required };
   };
 
-  const cfKey = () => settingsLib.all().cfApiKey || '';
+  // 设置里的临时覆盖优先；否则用内置 Key（core/cfkey.js），用户不必自己申请
+  const cfKey = () =>
+    String(settingsLib.all().cfApiKey || '').trim() || cfkeyLib.builtinKeys()[0] || '';
 
   handle('modpack:search', async (_e, { source, query, offset = 0 }) => {
     try {
@@ -1753,7 +1825,7 @@ function registerIpc() {
 
   /** 选保存位置 */
   handle('pack:exportPick', async (_e, { defaultName } = {}) => {
-    const safeName = String(defaultName || 'SMUCL整合包').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+    const safeName = String(defaultName || 'SMMCL整合包').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
     const res = await dialog.showSaveDialog(win, {
       title: '保存整合包',
       defaultPath: path.join(app.getPath('desktop'), `${safeName}.zip`),
@@ -1831,12 +1903,19 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
-    app.setAppUserModelId('cn.edu.shmtu.smucl');
+    app.setAppUserModelId('cn.edu.shmtu.smmcl');
     wallpaperLib.registerHandler();
     settingsLib.ensureGameDir();
     adoptLauncherDirIfNeeded();
     registerIpc();
     createWindow();
+
+    // 启动后悄悄核对一次桌面快捷方式：缺了就补，指错了就改回来
+    setTimeout(() => {
+      const r = ensureDesktopShortcut(false);
+      if (r && r.ok && r.repaired) console.log('[shortcut] 桌面快捷方式已更新：', r.lnk);
+      else if (r && !r.ok && !r.skipped) console.warn('[shortcut] 桌面快捷方式修复失败：', r.error);
+    }, 1800);
 
     // 启动后延迟检查一次最新版本，之后每 5 分钟一次
     setTimeout(() => checkLatest(false), 4000);

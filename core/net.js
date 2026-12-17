@@ -8,7 +8,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
-const UA = 'SMUCL/1.0 (+https://mc.sjtu.cn) Electron';
+const UA = 'SMMCL/2.6 (+https://mc.sjtu.cn) Electron';
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));

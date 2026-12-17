@@ -22,7 +22,7 @@ const AdmZip = require('adm-zip');
 
 const REPO = 'Survaetr/SMUCL';
 const API = `https://api.github.com/repos/${REPO}`;
-const UA = 'SMUCL-Updater';
+const UA = 'SMMCL-Updater';
 const TIMEOUT = 15000;
 
 function versionParts(v) {

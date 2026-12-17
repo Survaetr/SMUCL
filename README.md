@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="assets/logo-mc-256.png" width="116" alt="SMUCL" />
+<img src="assets/logo-mc-256.png" width="116" alt="SMMCL" />
 
-# SMUCL
+# SMMCL
 
-**上海海事大学 Minecraft 启动器** · Shanghai Maritime University Custom Launcher
+**上海海事大学 Minecraft 启动器** · Shanghai Maritime Minecraft Launcher（SMMCL）
 
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)](#)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.5.0-3b7dd8](#)
+[![Version](https://img.shields.io/badge/version-3.0.0-3b7dd8](#)
 [![Release](https://img.shields.io/github/v/release/Survaetr/SMUCL?label=release&color=3DA639)](https://github.com/Survaetr/SMUCL/releases)
 
 </div>
@@ -17,9 +17,9 @@
 > [!IMPORTANT]
 > **想直接用，请别下这个仓库的 ZIP。**
 > 仓库页绿色的 `Code → Download ZIP` 拿到的是源码，解压后只有 `main.js`、`core/`、`build/` 这些文件，
-> **没有 `SMUCL.exe`**，要装 Node.js 才能跑。
+> **没有 `SMMCL.exe`**，要装 Node.js 才能跑。
 >
-> 免安装版直链：[**SMUCL-2.5.0-portable.zip**](https://github.com/Survaetr/SMUCL/releases/download/v2.5.0/SMUCL-2.5.0-portable.zip)（142 MB，解压后双击 `SMUCL.exe`）
+> 免安装版直链：[**SMMCL-3.0.0-portable.zip**](https://github.com/Survaetr/SMUCL/releases/download/v3.0.0/SMMCL-3.0.0-portable.zip)（144 MB，解压后双击 `SMMCL.exe`）
 > ·
 > 国内网盘：[夸克网盘](https://pan.quark.cn/s/a054da815452)
 > ·
@@ -40,20 +40,21 @@
 
 | 模块 | 说明 |
 | --- | --- |
-| 首页 | 版本下拉、玩家名、内存滑块、一键启动；运行环境、公告与新版本提示条 |
+| 首页 | 版本下拉、玩家名、内存滑块、一键启动；运行环境与新版本提示条，附海事复现企划入口 |
 | 版本管理 | 跨目录汇总实例，显示加载器 / 模组数 / 是否版本隔离 / 占用空间，支持启动、打开目录、复制启动命令、删除；启动前自动补全缺失依赖（含校验 jar 是否损坏），缺文件时可用「修复依赖」手动补全；可导入 PCL / HMCL 导出的整合包 zip（预览 → 同名自动改名 → 校验依赖库） |
 | 存档 | 扫描所有目录与实例的 `saves`，解析 `level.dat` 得到世界名、版本、模式、最后游玩；支持按文件夹（实例）/ 版本 / 时间分组、定位与移至回收站 |
-| 下载游戏 | 拉取 Mojang 版本清单，按正式版 / 快照 / 旧版筛选，逐行进度条安装；中断的实例显示「修复」；可在线安装 Fabric / Quilt / Forge / NeoForge 加载器（底座缺失自动补装） |
+| 下载游戏 | 拉取 Mojang 版本清单，按大版本分组，点开进详情页选详细版本与模组加载器（Fabric / Quilt / Forge / NeoForge，底座缺失自动补装），逐行进度条安装；中断的实例显示「修复」 |
 | 整合包 | 从 Modrinth / CurseForge 搜索并一键安装，自动补原版与加载器，建版本隔离实例；支持导入 / 导出本地 zip |
 | 资源下载 | 从 Modrinth 搜索模组 / 光影 / 材质包，按实例的版本与加载器筛选，自动补齐依赖后装入对应目录 |
 | 账号 | 微软正版登录（设备码流程），**不需要注册 Azure 应用**，令牌用系统凭据加密保存并按通道自动续期；账号卡与侧栏显示皮肤头像（取 Mojang 接口、8×8 头部裁剪、含帽子层、缓存 6 小时）；**离线账户可导入本地皮肤**（64×64 / 64×32 / 128 高清，设置页有纸娃娃预览与移除），不再是名字首字母 |
-| 设置 | Java 运行时扫描与指定、内存、JVM 参数、全屏、显卡偏好（写入 Windows 图形设置）、下载源、并发数、游戏目录管理、自动检查新版本 |
+| 设置 | 左下角独立页面，分账号与皮肤 / 外观与布局 / 性能与启动 / Java 运行时 / 下载与目录 / 关于六组；导航可在左侧边栏与顶部标签之间切换，侧边栏可折叠为纯图标；Java 扫描与指定、内存、JVM 参数、全屏、显卡偏好、下载源、并发数、游戏目录管理、自动检查新版本 |
 | 主题 | 深色 / 浅色 / 跟随系统，标题栏右上角一键切换 |
 | 主题色 | 固定校徽蓝，或从背景图里取主色实时生成整套配色（按钮、选中态、高光、横幅光晕）；纯灰图自动回落到校徽蓝 |
-| 动效 | 页面退场淡出 + 内容分级浮起、按压回弹、模态弹性入场、进度条缓动插值；跟随系统「减少动态效果」 |
+| 动效 | 整页 90ms 退场 + 300ms 定向入场，方向随导航顺序；下载页大版本列表与详情之间定向滑动；按压回弹、模态入场、进度条缓动；跟随系统「减少动态效果」 |
 | 背景自定义 | 导入本地图片作为背景，支持铺满 / 完整 / 拉伸、四种蒙版（柔和 / 上隐 / 下隐 / 暗角）、图片不透明度、模糊、压暗；卡片与侧栏可按「界面不透明度」玻璃化。图片复制到 userData/wallpapers，经自有协议 `smucl-wall://` 读取 |
 | 在线更新 | 检查本仓库 Release，下载 `app-<version>.zip` 增量更新包并自动重启；下载后校验体积、zip 结构与 SHA-256，坏包不会覆盖安装；只认主进程检查到的资产，界面无法指定下载地址；升级后首次启动弹出更新日志 |
 | 运行日志 | 底部抽屉，实时显示游戏 stdout / stderr，错误行高亮 |
+| 海事复现 | 企划展示页：测绘进度、B02 中远图书馆 2x 结构文件、北广场数据、四个部门与入群方式；首页同步入口 |
 
 ### 截图
 
@@ -82,7 +83,7 @@ npm install
 node build/package.js
 ```
 
-产物在 `dist/SMUCL-win32-x64/`，双击 `SMUCL.exe` 即可，整个目录可拷贝到任意位置运行。
+产物在 `dist/SMMCL-win32-x64/`，双击 `SMMCL.exe` 即可，整个目录可拷贝到任意位置运行。
 
 > 若 `npm install` 卡在 Electron 二进制下载，可先设置镜像：
 > `set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
@@ -140,7 +141,7 @@ SMUCL/
 ## 已知限制
 
 - 仅支持**离线账户**，未接入 Microsoft 正版登录，无法进入正版验证服务器。
-- 下载页只列原版版本；Forge / Fabric / NeoForge 实例需先用对应安装器生成，本启动器负责运行。
+- 下载页只列原版版本；Fabric / Quilt / Forge / NeoForge 加载器在对应大版本的详情页里安装。
 - 资源未做 SHA1 校验，仅按文件大小判断完整性。
 - 存档支持查看、定位、移至回收站，暂未提供打包备份与还原。
 - Windows 优先（依赖 `javaw.exe`、路径分隔符），macOS / Linux 需自行适配。
@@ -161,6 +162,14 @@ SMUCL/
 https://survaetr.github.io/SMUCL/ （GitHub Pages，内容放在 `gh-pages` 分支根目录）。
 
 ## 更新记录
+
+**v3.0.0**（2026-12-18）SMMCL 3.0：全新界面、可切换布局与海事复现企划
+
+- 改名 SMMCL（Shanghai Maritime Minecraft Launcher），旧配置、皮肤与登录状态自动继承
+- 设置移到左下角独立页面并分六组；导航支持左侧边栏 / 顶部标签，侧边栏可折叠为纯图标
+- 重做切换动效；下载游戏改为「大版本列表 → 详情页」，详情页里选详细版本与模组加载器
+- 新增「海事复现」企划页：测绘进度、B02 中远图书馆、北广场、四个部门与入群方式
+- 内置 CurseForge Key，精简界面文案与导航徽标，桌面快捷方式自动核对修复
 
 **v2.5.0**（2026-11-22）详情页、前置检查与界面归并
 

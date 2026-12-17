@@ -68,7 +68,7 @@ async function textureUrl(uuid) {
   let res;
   try {
     res = await fetch(url, {
-      headers: { 'User-Agent': 'SMUCL', Accept: 'application/json' },
+      headers: { 'User-Agent': 'SMMCL', Accept: 'application/json' },
       signal: AbortSignal.timeout(12000),
     });
   } catch (e) {
@@ -110,7 +110,7 @@ async function textureUrl(uuid) {
 async function download(uuid) {
   const url = await textureUrl(uuid);
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'SMUCL', Accept: 'image/png' },
+    headers: { 'User-Agent': 'SMMCL', Accept: 'image/png' },
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`皮肤下载失败：HTTP ${res.status}`);
